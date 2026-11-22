@@ -9,6 +9,10 @@ export const translations = {
 
 export type Language = keyof typeof translations;
 
-export type TranslationDictionary = typeof en;
+export type TranslationDictionary = {
+  [K in keyof typeof en]: {
+    [P in keyof typeof en[K]]: string;
+  };
+};
 
 export { en, ur };

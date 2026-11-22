@@ -8,67 +8,133 @@ const { errorHandler } = require("./middleware/errorMiddleware");
 
 const app = express();
 
-// Security middleware
+// ==========================================
+// SECURITY MIDDLEWARE
+// ==========================================
+
 app.use(helmet());
 
-// Cross-origin requests
-// Cross-origin requests
+// ==========================================
+// CORS CONFIGURATION
+// ==========================================
+
 const allowedOrigins = [
-  process.env.CLIENT_URL || "http://localhost:5173",
-];
+  // Existing frontend URL from environment
+  process.env.CLIENT_URL,
 
-app.use(
-  cors({
-    origin: (origin, callback) => {
-      // Allow requests without an Origin header (Thunder Client, mobile apps, etc.)
-      if (!origin || allowedOrigins.includes(origin)) {
-        return callback(null, true);
-      }
+  // Local development - Expo Web
+  "http://localhost:8081",
+  "http://127.0.0.1:8081",
 
-      return callback(new Error("Not allowed by CORS"));
-    },
-    credentials: true,
-  })
-);
+  // Local development - Expo legacy
+  "http://localhost:19006",
+  "http://127.0.0.1:19006",
 
-// Parse incoming JSON
+  // Local development - Vite
+  "http://localhost:5173",
+  "http://127.0.0.1:5173",
+
+  // Local development - other common ports
+  "http://localhost:3000",
+  "http://127.0.0.1:3000",
+].filter(Boolean);
+
+const corsOptions = {
+  origin: (origin, callback) => {
+    // Allow native mobile apps, Thunder Client and server-to-server requests
+    if (!origin) {
+      return callback(null, true);
+    }
+
+    if (allowedOrigins.includes(origin)) {
+      return callback(null, true);
+    }
+
+    console.warn(`CORS blocked origin: ${origin}`);
+
+    return callback(new Error(`Origin not allowed by CORS: ${origin}`));
+  },
+
+  methods: [
+    "GET",
+    "POST",
+    "PUT",
+    "PATCH",
+    "DELETE",
+    "OPTIONS",
+  ],
+
+  allowedHeaders: [
+    "Content-Type",
+    "Authorization",
+    "Accept",
+  ],
+
+  credentials: true,
+
+  optionsSuccessStatus: 204,
+
+  maxAge: 86400,
+};
+
+// Apply CORS before routes and other request handlers
+app.use(cors(corsOptions));
+
+// ==========================================
+// REQUEST PARSING
+// ==========================================
+
 app.use(express.json({ limit: "10mb" }));
 
-// Parse URL-encoded data
 app.use(express.urlencoded({ extended: true }));
 
-// HTTP request logging
+// ==========================================
+// HTTP REQUEST LOGGING
+// ==========================================
+
 app.use(morgan("dev"));
 
-// General API rate limiter
+// ==========================================
+// API RATE LIMITING
+// ==========================================
+
 const apiLimiter = rateLimit({
   windowMs: 15 * 60 * 1000,
   limit: 100,
   standardHeaders: "draft-8",
   legacyHeaders: false,
+
   skip: (req) => req.path === "/health",
+
   message: {
     success: false,
     message: "Too many requests. Please try again after 15 minutes.",
   },
 });
 
-// Apply general rate limiting to API endpoints
-// Health check is excluded through the skip condition above.
 app.use("/api", apiLimiter);
 
-// Authentication routes
+// ==========================================
+// AUTHENTICATION ROUTES
+// ==========================================
+
 app.use("/api/auth", require("./routes/authRoutes"));
 
-// Citizen reports routes
+// ==========================================
+// CITIZEN ROUTES
+// ==========================================
+
 app.use("/api/reports", require("./routes/reportRoutes"));
 
-// Administrator report management routes
+app.use("/api/notifications", require("./routes/notificationRoutes"));
+
+// ==========================================
+// ADMINISTRATOR ROUTES
+// ==========================================
+
 app.use("/api/admin", require("./routes/adminReportRoutes"));
 
 app.use("/api/admin/citizens", require("./routes/adminCitizenRoutes"));
-
-app.use("/api/notifications", require("./routes/notificationRoutes"));
 
 app.use("/api/admin/departments", require("./routes/departmentRoutes"));
 
@@ -78,9 +144,16 @@ app.use("/api/admin/routing-rules", require("./routes/routingRuleRoutes"));
 
 app.use("/api/admin/analytics", require("./routes/analyticsRoutes"));
 
+// ==========================================
+// PUBLIC ROUTES
+// ==========================================
+
 app.use("/api/public", require("./routes/publicRoutes"));
 
-// Health check endpoint
+// ==========================================
+// HEALTH CHECK
+// ==========================================
+
 app.get("/api/health", (req, res) => {
   res.status(200).json({
     success: true,
@@ -90,7 +163,10 @@ app.get("/api/health", (req, res) => {
   });
 });
 
-// Handle unknown routes
+// ==========================================
+// UNKNOWN ROUTES
+// ==========================================
+
 app.use((req, res) => {
   res.status(404).json({
     success: false,
@@ -98,7 +174,11 @@ app.use((req, res) => {
   });
 });
 
-// Centralized error handler (must be last)
+// ==========================================
+// CENTRALIZED ERROR HANDLER
+// Must remain last
+// ==========================================
+
 app.use(errorHandler);
 
 module.exports = app;

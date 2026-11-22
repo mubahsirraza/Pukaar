@@ -60,15 +60,12 @@ export default function LoginScreen() {
     try {
       setLoading(true);
 
-      const user = await authService.login({
-        email: email.trim().toLowerCase(),
-        password,
-      });
+     await authService.login({
+  email: email.trim().toLowerCase(),
+  password,
+});
 
-      Alert.alert(
-        t.common.success,
-        `${t.auth.welcomeBack}, ${user.name}`
-      );
+router.replace('/(tabs)');
     } catch {
       setError(t.auth.loginFailed);
     } finally {
