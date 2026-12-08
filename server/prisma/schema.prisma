@@ -3,6 +3,7 @@ generator client {
   provider = "prisma-client-js"
   output   = "../generated/prisma"
 }
+
 datasource db {
   provider = "postgresql"
 }
@@ -10,23 +11,33 @@ datasource db {
 enum UserRole {
   CITIZEN
   ADMIN
+  DEPARTMENT
 }
 
 enum ReportStatus {
   SUBMITTED
   AI_PROCESSING
   PENDING_VERIFICATION
+  ASSIGNED
   VERIFIED_AND_ASSIGNED
   IN_PROGRESS
   RESOLVED
   REJECTED
   DUPLICATE
+  ROUTING_FAILED
 }
 
 enum IssueSeverity {
   LOW
   MEDIUM
   HIGH
+}
+
+enum ReportPriority {
+  LOW
+  NORMAL
+  HIGH
+  URGENT
 }
 
 enum AIAnalysisStatus {
@@ -40,18 +51,47 @@ enum NotificationType {
   REPORT_VERIFIED
   REPORT_REJECTED
   REPORT_RESOLVED
+  REPORT_ASSIGNED
+  REPORT_ROUTING_FAILED
+
+  REPORT_TRANSFER_REQUESTED
+  REPORT_TRANSFERRED
+  REPORT_TRANSFER_ACCEPTED
+  REPORT_TRANSFER_REJECTED
+
+  REPORT_PROGRESS_UPDATE
+  REPORT_REOPEN_REQUESTED
+  REPORT_REOPENED
+  REPORT_RESOLUTION_CONFIRMED
+
   GENERAL
 }
-
 
 enum AuditAction {
   REPORT_VERIFIED
   REPORT_CORRECTED
   REPORT_REJECTED
   REPORT_MARKED_DUPLICATE
+  REPORT_AUTO_ASSIGNED
+  REPORT_ROUTING_FAILED
+  REPORT_TRANSFERRED
+  REPORT_TRANSFER_REQUESTED
+  REPORT_TRANSFER_ACCEPTED
+  REPORT_TRANSFER_REJECTED
+
+  REPORT_UPDATE_CREATED
+  REPORT_RESOLUTION_SUBMITTED
+  REPORT_REOPEN_REQUESTED
+  REPORT_REOPENED
+  REPORT_RESOLUTION_CONFIRMED
+
+  REPORT_PRIORITY_CHANGED
+
   STATUS_CHANGED
+
   ROUTING_RULE_CREATED
   ROUTING_RULE_UPDATED
+
   USER_UPDATED
 
   DEPARTMENT_CREATED
@@ -59,6 +99,25 @@ enum AuditAction {
   DEPARTMENT_ACTIVATED
   DEPARTMENT_DEACTIVATED
   DEPARTMENT_DELETED
+}
+
+enum UpdateVisibility {
+  PUBLIC
+  INTERNAL
+}
+
+enum TransferStatus {
+  PENDING
+  ACCEPTED
+  REJECTED
+  CANCELLED
+}
+
+enum ResolutionReviewStatus {
+  CONFIRMED
+  REOPEN_REQUESTED
+  REOPEN_APPROVED
+  REOPEN_REJECTED
 }
 
 model User {
@@ -69,13 +128,32 @@ model User {
   phone        String?
   role         UserRole @default(CITIZEN)
   isActive     Boolean  @default(true)
-  createdAt    DateTime @default(now())
-  updatedAt    DateTime @updatedAt
 
-  reports       Report[]
-  notifications Notification[]
-  auditLogs     AuditLog[] @relation("AuditActor")
+  // Only ADMIN accounts can be Super Admin.
+  isSuperAdmin Boolean @default(false)
+
+  departmentId String? @db.Uuid
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  department          Department?          @relation(fields: [departmentId], references: [id], onDelete: SetNull)
+  reports             Report[]
+  notifications       Notification[]
+  auditLogs           AuditLog[]           @relation("AuditActor")
   passwordResetTokens PasswordResetToken[]
+
+  authoredReportUpdates ReportUpdate[] @relation("ReportUpdateAuthor")
+
+  requestedTransfers ReportTransfer[] @relation("TransferRequester")
+  reviewedTransfers  ReportTransfer[] @relation("TransferReviewer")
+
+  resolutionReviews        ResolutionReview[] @relation("ResolutionReviewCitizen")
+  reviewedResolutionCases ResolutionReview[] @relation("ResolutionReviewAdmin")
+
+  @@index([departmentId])
+  @@index([role])
+  @@index([isSuperAdmin])
 }
 
 model Department {
@@ -86,8 +164,12 @@ model Department {
   createdAt   DateTime @default(now())
   updatedAt   DateTime @updatedAt
 
+  users        User[]
   routingRules RoutingRule[]
   reports      Report[]
+
+  outgoingTransfers ReportTransfer[] @relation("TransferFromDepartment")
+  incomingTransfers ReportTransfer[] @relation("TransferToDepartment")
 }
 
 model IssueCategory {
@@ -102,84 +184,170 @@ model IssueCategory {
 }
 
 model Report {
-  id              String       @id @default(uuid()) @db.Uuid
-  trackingCode    String       @unique
-  description     String
-  imageUrl        String
-  latitude        Float
-  longitude       Float
-  locationAddress String?
-  status          ReportStatus @default(SUBMITTED)
-  verifiedSeverity IssueSeverity?
-  verificationNotes String?
-  isPublicLocationApproximate Boolean @default(true)
+  id                          String         @id @default(uuid()) @db.Uuid
+  trackingCode                String         @unique
+  description                 String
+  imageUrl                    String
+  latitude                    Float
+  longitude                   Float
+  locationAddress             String?
+  status                      ReportStatus   @default(SUBMITTED)
+  verifiedSeverity            IssueSeverity?
+  verificationNotes           String?
+  isPublicLocationApproximate Boolean        @default(true)
 
-  citizenId       String       @db.Uuid
-  categoryId      String?      @db.Uuid
-  departmentId    String?      @db.Uuid
-  duplicateOfId   String?      @db.Uuid
+  priority ReportPriority @default(NORMAL)
+  dueAt    DateTime?
 
-  createdAt       DateTime     @default(now())
-  updatedAt       DateTime     @updatedAt
-  verifiedAt      DateTime?
-  resolvedAt      DateTime?
+  resolutionNotes         String?
+  resolutionEvidenceUrls  String[] @default([])
+  resolutionSubmittedAt  DateTime?
 
-  citizen         User          @relation(fields: [citizenId], references: [id])
-  category        IssueCategory? @relation(fields: [categoryId], references: [id])
-  department      Department?   @relation(fields: [departmentId], references: [id])
-  duplicateOf     Report?       @relation("ReportDuplicates", fields: [duplicateOfId], references: [id])
-  duplicates      Report[]      @relation("ReportDuplicates")
+  citizenId     String  @db.Uuid
+  categoryId    String? @db.Uuid
+  departmentId  String? @db.Uuid
+  duplicateOfId String? @db.Uuid
 
-  aiAnalyses      AIAnalysis[]
-  statusHistory   StatusHistory[]
+  createdAt  DateTime  @default(now())
+  updatedAt  DateTime  @updatedAt
+  verifiedAt DateTime?
+  resolvedAt DateTime?
+
+  citizen     User           @relation(fields: [citizenId], references: [id])
+  category    IssueCategory? @relation(fields: [categoryId], references: [id])
+  department  Department?    @relation(fields: [departmentId], references: [id])
+  duplicateOf Report?        @relation("ReportDuplicates", fields: [duplicateOfId], references: [id])
+  duplicates  Report[]       @relation("ReportDuplicates")
+
+  aiAnalyses    AIAnalysis[]
+  statusHistory StatusHistory[]
+
+  updates           ReportUpdate[]
+  transfers         ReportTransfer[]
+  resolutionReviews ResolutionReview[]
 
   @@index([citizenId])
   @@index([status])
   @@index([categoryId])
   @@index([departmentId])
   @@index([createdAt])
+  @@index([priority])
+  @@index([dueAt])
 }
 
 model AIAnalysis {
-  id             String           @id @default(uuid()) @db.Uuid
-  reportId       String           @db.Uuid
+  id                String           @id @default(uuid()) @db.Uuid
+  reportId          String           @db.Uuid
   suggestedCategory String
   suggestedSeverity IssueSeverity
-  confidence     Float
-  rationale      String?
-  status         AIAnalysisStatus @default(PENDING)
-  modelName      String?
-  createdAt      DateTime         @default(now())
+  confidence        Float
+  rationale         String?
+  status            AIAnalysisStatus @default(PENDING)
+  modelName         String?
+  createdAt         DateTime         @default(now())
 
-  report         Report           @relation(fields: [reportId], references: [id], onDelete: Cascade)
+  report Report @relation(fields: [reportId], references: [id], onDelete: Cascade)
 
   @@index([reportId])
 }
 
 model StatusHistory {
-  id          String       @id @default(uuid()) @db.Uuid
-  reportId    String       @db.Uuid
-  oldStatus   ReportStatus?
-  newStatus   ReportStatus
-  remarks     String?
-  changedBy   String?      @db.Uuid
-  createdAt   DateTime     @default(now())
+  id        String        @id @default(uuid()) @db.Uuid
+  reportId  String        @db.Uuid
+  oldStatus ReportStatus?
+  newStatus ReportStatus
+  remarks   String?
+  changedBy String?       @db.Uuid
+  createdAt DateTime      @default(now())
 
-  report      Report       @relation(fields: [reportId], references: [id], onDelete: Cascade)
+  report Report @relation(fields: [reportId], references: [id], onDelete: Cascade)
 
   @@index([reportId])
 }
 
-model RoutingRule {
-  id          String   @id @default(uuid()) @db.Uuid
-  categoryId  String   @db.Uuid
-  departmentId String  @db.Uuid
-  isActive    Boolean  @default(true)
-  createdAt   DateTime @default(now())
-  updatedAt   DateTime @updatedAt
+model ReportUpdate {
+  id         String          @id @default(uuid()) @db.Uuid
+  reportId   String          @db.Uuid
+  authorId   String?         @db.Uuid
+  visibility UpdateVisibility @default(PUBLIC)
+  message    String
+  createdAt  DateTime        @default(now())
 
-  category    IssueCategory @relation(fields: [categoryId], references: [id])
-  department  Department    @relation(fields: [departmentId], references: [id])
+  report Report @relation(fields: [reportId], references: [id], onDelete: Cascade)
+  author User?  @relation("ReportUpdateAuthor", fields: [authorId], references: [id], onDelete: SetNull)
+
+  @@index([reportId, createdAt])
+  @@index([authorId])
+  @@index([visibility])
+}
+
+model ReportTransfer {
+  id              String         @id @default(uuid()) @db.Uuid
+  reportId        String         @db.Uuid
+  fromDepartmentId String        @db.Uuid
+  toDepartmentId   String        @db.Uuid
+
+  requestedById String  @db.Uuid
+  reviewedById  String? @db.Uuid
+
+  reason       String
+  responseNote String?
+  status       TransferStatus @default(PENDING)
+
+  createdAt  DateTime  @default(now())
+  updatedAt  DateTime  @updatedAt
+  reviewedAt DateTime?
+
+  report Report @relation(fields: [reportId], references: [id], onDelete: Cascade)
+
+  fromDepartment Department @relation("TransferFromDepartment", fields: [fromDepartmentId], references: [id], onDelete: Restrict)
+  toDepartment   Department @relation("TransferToDepartment", fields: [toDepartmentId], references: [id], onDelete: Restrict)
+
+  requestedBy User  @relation("TransferRequester", fields: [requestedById], references: [id], onDelete: Restrict)
+  reviewedBy  User? @relation("TransferReviewer", fields: [reviewedById], references: [id], onDelete: SetNull)
+
+  @@index([reportId, createdAt])
+  @@index([fromDepartmentId])
+  @@index([toDepartmentId])
+  @@index([status])
+  @@index([requestedById])
+}
+
+model ResolutionReview {
+  id       String                 @id @default(uuid()) @db.Uuid
+  reportId String                 @db.Uuid
+  citizenId String                @db.Uuid
+
+  status ResolutionReviewStatus
+
+  message String?
+
+  reviewedById String? @db.Uuid
+
+  createdAt  DateTime  @default(now())
+  reviewedAt DateTime?
+
+  report Report @relation(fields: [reportId], references: [id], onDelete: Cascade)
+
+  citizen User @relation("ResolutionReviewCitizen", fields: [citizenId], references: [id], onDelete: Restrict)
+
+  reviewedBy User? @relation("ResolutionReviewAdmin", fields: [reviewedById], references: [id], onDelete: SetNull)
+
+  @@index([reportId, createdAt])
+  @@index([citizenId])
+  @@index([status])
+}
+
+model RoutingRule {
+  id           String   @id @default(uuid()) @db.Uuid
+  categoryId   String   @db.Uuid
+  departmentId String   @db.Uuid
+  isActive     Boolean  @default(true)
+  createdAt    DateTime @default(now())
+  updatedAt    DateTime @updatedAt
+
+  category   IssueCategory @relation(fields: [categoryId], references: [id])
+  department Department    @relation(fields: [departmentId], references: [id])
 
   @@unique([categoryId, departmentId])
 }
@@ -193,24 +361,26 @@ model Notification {
   isRead    Boolean          @default(false)
   createdAt DateTime         @default(now())
 
-  user      User             @relation(fields: [userId], references: [id], onDelete: Cascade)
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
 
   @@index([userId, isRead])
+  @@index([createdAt])
 }
 
 model AuditLog {
-  id        String      @id @default(uuid()) @db.Uuid
-  actorId   String?     @db.Uuid
-  action    AuditAction
+  id         String      @id @default(uuid()) @db.Uuid
+  actorId    String?     @db.Uuid
+  action     AuditAction
   entityType String
-  entityId  String
-  details   Json?
-  createdAt DateTime    @default(now())
+  entityId   String
+  details    Json?
+  createdAt  DateTime    @default(now())
 
-  actor     User?       @relation("AuditActor", fields: [actorId], references: [id], onDelete: SetNull)
+  actor User? @relation("AuditActor", fields: [actorId], references: [id], onDelete: SetNull)
 
   @@index([actorId])
   @@index([entityType, entityId])
+  @@index([createdAt])
 }
 
 model PasswordResetToken {

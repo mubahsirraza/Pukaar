@@ -1,4 +1,4 @@
-﻿
+
 import { useState } from 'react';
 import {
   ActivityIndicator,
@@ -186,7 +186,6 @@ router.replace('/(tabs)');
                   editable={!loading}
                   returnKeyType="next"
                   textAlign="left"
-                  writingDirection="ltr"
                 />
               </View>
 
@@ -241,7 +240,7 @@ router.replace('/(tabs)');
                     onSubmitEditing={handleLogin}
                     returnKeyType="go"
                     textAlign="left"
-                    writingDirection="ltr"
+
                   />
 
                   <Pressable
@@ -399,8 +398,8 @@ const styles = StyleSheet.create({
     height: 105,
     marginBottom: 5,
   },
-  
- 
+
+
   headingSection: {
     alignItems: 'center',
     marginBottom: 24,

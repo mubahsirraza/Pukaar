@@ -2,7 +2,7 @@
 import {
   List,
   CaretRight,
-  CaretDown,
+  ArrowLeft,
   UserCircle,
   ShieldCheck,
 } from "@phosphor-icons/react";
@@ -20,7 +20,7 @@ const pageDescriptions = {
 };
 
 function getInitials(name) {
-  if (!name) return "AD";
+  if (!name) return "PU";
 
   return name
     .trim()
@@ -34,10 +34,15 @@ export default function Header({
   activePage,
   user,
   onMenuClick,
+  onBack,
+  canGoBack,
+  onNavigateHome,
 }) {
-  const adminName = user?.name || "Administrator";
-  const adminEmail = user?.email || "Administrator account";
-  const initials = getInitials(adminName);
+  const userName = user?.name || "Pukaar User";
+  const userEmail = user?.email || "User account";
+  const initials = getInitials(userName);
+  const isAdmin = user?.role === "ADMIN";
+  const portalName = isAdmin ? "Admin Portal" : "Department Portal";
 
   return (
     <header className="sticky top-0 z-30 flex min-h-20 items-center justify-between gap-4 border-b border-slate-200/80 bg-white/95 px-4 backdrop-blur-md sm:px-6 lg:px-8">
@@ -53,15 +58,46 @@ export default function Header({
         </button>
 
         <div className="min-w-0">
-          <h2 className="truncate text-lg font-bold tracking-tight text-[#172B45] sm:text-xl">
-            {activePage}
-          </h2>
+          <div className="flex flex-wrap items-center gap-2">
+            {canGoBack && (
+              <button
+                type="button"
+                onClick={onBack}
+               className="mt-2 inline-flex h-9 shrink-0 items-center gap-2 rounded-xl border border-[#172B45] bg-[#172B45] px-4 text-xs font-bold text-white shadow-sm transition-all duration-200 hover:-translate-y-0.5 hover:border-[#24466D] hover:bg-[#24466D] hover:shadow-md active:translate-y-0 active:scale-95"
+                aria-label="Go back to previous page"
+                title="Go back"
+              >
+                <ArrowLeft size={15} weight="bold" />
+                <span>Back</span>
+              </button>
+            )}
+
+            <h2 className="truncate text-lg font-bold tracking-tight text-[#172B45] sm:text-xl">
+              {activePage}
+            </h2>
+          </div>
 
           <div className="mt-1 flex items-center gap-1.5 truncate text-xs text-slate-400">
-            <span className="shrink-0">Pukaar</span>
+            <button
+              type="button"
+              onClick={onNavigateHome}
+              className="shrink-0 transition hover:text-blue-600"
+            >
+              Pukaar
+            </button>
+
             <CaretRight size={11} />
-            <span className="shrink-0">Admin Portal</span>
+
+            <button
+              type="button"
+              onClick={onNavigateHome}
+              className="shrink-0 transition hover:text-blue-600"
+            >
+              {portalName}
+            </button>
+
             <CaretRight size={11} />
+
             <span className="truncate text-slate-500">{activePage}</span>
           </div>
 
@@ -71,29 +107,28 @@ export default function Header({
         </div>
       </div>
 
-      {/* Administrator profile */}
+      {/* User profile */}
       <div className="flex shrink-0 items-center gap-3">
         <div className="hidden h-10 w-10 items-center justify-center rounded-full border border-blue-100 bg-blue-50 text-blue-600 sm:flex">
-          <ShieldCheck size={20} weight="duotone" />
+          {isAdmin ? (
+            <ShieldCheck size={20} weight="duotone" />
+          ) : (
+            <UserCircle size={20} weight="duotone" />
+          )}
         </div>
 
         <div className="hidden min-w-0 sm:block">
           <p className="max-w-[160px] truncate text-sm font-semibold text-[#172B45]">
-            {adminName}
+            {userName}
           </p>
           <p className="max-w-[160px] truncate text-xs text-slate-400">
-            {adminEmail}
+            {userEmail}
           </p>
         </div>
 
         <div className="flex h-10 w-10 items-center justify-center rounded-full bg-blue-100 text-sm font-bold text-blue-700 sm:hidden">
           {initials}
         </div>
-
-        <CaretDown
-          size={16}
-          className="hidden text-slate-400 sm:block"
-        />
       </div>
     </header>
   );

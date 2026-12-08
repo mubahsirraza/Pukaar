@@ -28,7 +28,16 @@ const safeUser = (user) => ({
   email: user.email,
   phone: user.phone,
   role: user.role,
+  isSuperAdmin: user.isSuperAdmin === true,
   isActive: user.isActive,
+  departmentId: user.departmentId || null,
+  department: user.department
+    ? {
+        id: user.department.id,
+        name: user.department.name,
+        isActive: user.department.isActive,
+      }
+    : null,
   createdAt: user.createdAt,
 });
 
@@ -154,12 +163,34 @@ const login = async (req, res) => {
 
     const user = await prisma.user.findUnique({
       where: { email: normalizedEmail },
+      include: {
+        department: {
+          select: {
+            id: true,
+            name: true,
+            isActive: true,
+          },
+        },
+      },
     });
 
     if (!user || !user.isActive) {
       return res.status(401).json({
         success: false,
         message: "Invalid email or password.",
+      });
+    }
+
+    // Department staff must be linked to an active department.
+    if (
+      user.role === "DEPARTMENT" &&
+      (!user.departmentId ||
+        !user.department ||
+        !user.department.isActive)
+    ) {
+      return res.status(403).json({
+        success: false,
+        message: "Your department account is currently unavailable. Please contact the administrator.",
       });
     }
 
@@ -192,7 +223,6 @@ const login = async (req, res) => {
     });
   }
 };
-
 
 // Get currently authenticated user's profile
 const getMe = async (req, res) => {

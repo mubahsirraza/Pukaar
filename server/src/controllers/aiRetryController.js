@@ -1,26 +1,28 @@
 
 const { prisma } = require("../config/db");
 const { classifyIssue } = require("../services/aiClassificationService");
+const {
+  routeClassifiedReport,
+} = require("../services/reportRoutingService");
 
-
+const isValidUUID = (value) =>
+  typeof value === "string" &&
+  /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(
+    value
+  );
 
 // POST /api/admin/reports/:id/retry-ai
 const retryAIClassification = async (req, res) => {
-  let reportId = req.params.id;
+  const reportId = req.params.id;
 
   try {
-    // Validate report UUID.
-    if (
-      typeof reportId !== "string" ||
-      !/^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(reportId)
-    ) {
+    if (!isValidUUID(reportId)) {
       return res.status(400).json({
         success: false,
         message: "Invalid report ID.",
       });
     }
 
-    // Find the report and its latest AI analysis.
     const report = await prisma.report.findUnique({
       where: { id: reportId },
       include: {
@@ -40,19 +42,19 @@ const retryAIClassification = async (req, res) => {
 
     const latestAnalysis = report.aiAnalyses[0];
 
-    // Only failed AI classifications can be retried.
     if (!latestAnalysis || latestAnalysis.status !== "FAILED") {
       return res.status(409).json({
         success: false,
-        message: "Only reports with a failed latest AI analysis can be retried.",
+        message:
+          "Only reports with a failed latest AI analysis can be retried.",
       });
     }
 
-    // Do not retry reports that have already progressed beyond review.
-    if (report.status !== "PENDING_VERIFICATION") {
+    if (report.status !== "ROUTING_FAILED") {
       return res.status(409).json({
         success: false,
-        message: "This report is not eligible for AI retry.",
+        message:
+          "Only reports in the routing exception state are eligible for AI retry.",
       });
     }
 
@@ -63,11 +65,10 @@ const retryAIClassification = async (req, res) => {
       });
     }
 
-    // Create a new pending analysis record to preserve history.
     const pendingAnalysis = await prisma.aIAnalysis.create({
       data: {
         reportId: report.id,
-        suggestedCategory: "Potholes and Damaged Roads",
+        suggestedCategory: "Pending classification",
         suggestedSeverity: "LOW",
         confidence: 0,
         rationale: "AI retry is in progress.",
@@ -76,7 +77,6 @@ const retryAIClassification = async (req, res) => {
       },
     });
 
-    // Run Gemini classification again.
     let result;
 
     try {
@@ -85,7 +85,7 @@ const retryAIClassification = async (req, res) => {
         description: report.description,
       });
     } catch (aiError) {
-      console.error("AI retry failed:", aiError.message);
+      console.error("AI retry failed:", aiError);
 
       await prisma.aIAnalysis.update({
         where: { id: pendingAnalysis.id },
@@ -97,13 +97,14 @@ const retryAIClassification = async (req, res) => {
 
       return res.status(502).json({
         success: false,
-        message: "AI classification retry failed. The report remains available for manual administrator review.",
+        message:
+          "AI classification retry failed. The report remains in the exception state.",
         reportId: report.id,
         analysisId: pendingAnalysis.id,
       });
     }
 
-    // Save the successful AI recommendation.
+    // Save successful Gemini analysis before attempting routing.
     const completedAnalysis = await prisma.aIAnalysis.update({
       where: { id: pendingAnalysis.id },
       data: {
@@ -116,45 +117,43 @@ const retryAIClassification = async (req, res) => {
       },
     });
 
-    // Keep report pending human verification.
-    await prisma.$transaction([
-      prisma.report.update({
-        where: { id: report.id },
-        data: { status: "PENDING_VERIFICATION" },
-      }),
+    let routingResult;
 
-      prisma.statusHistory.create({
-        data: {
-          reportId: report.id,
-          oldStatus: "PENDING_VERIFICATION",
-          newStatus: "PENDING_VERIFICATION",
-          remarks: "AI classification successfully retried. Awaiting administrator verification.",
-          changedBy: req.user.id,
-        },
-      }),
+    try {
+      routingResult = await routeClassifiedReport({
+        reportId: report.id,
+        categoryName: result.suggestedCategory,
+        severity: result.suggestedSeverity,
+        actorId: req.user.id,
+      });
+    } catch (routingError) {
+      console.error("AI retry routing error:", routingError);
 
-      prisma.auditLog.create({
-        data: {
-          actorId: req.user.id,
-          action: "REPORT_CORRECTED",
-          entityType: "Report",
-          entityId: report.id,
-          details: {
-            event: "AI_CLASSIFICATION_RETRIED",
-            analysisId: completedAnalysis.id,
-            suggestedCategory: result.suggestedCategory,
-            suggestedSeverity: result.suggestedSeverity,
-            confidence: result.confidence,
-          },
-        },
-      }),
-    ]);
+      return res.status(500).json({
+        success: false,
+        message:
+          "AI classification succeeded, but automatic department routing encountered a system error. The AI result has been preserved.",
+        reportId: report.id,
+        analysisId: completedAnalysis.id,
+      });
+    }
 
     return res.status(200).json({
       success: true,
-      message: "AI classification retried successfully. Administrator verification is still required.",
+      message: routingResult.success
+        ? "AI classification retried successfully and the report was automatically assigned."
+        : "AI classification succeeded, but department routing still requires administrator attention.",
       reportId: report.id,
       analysis: completedAnalysis,
+      assignment: {
+        status: routingResult.status,
+        department: routingResult.report?.department || null,
+        departmentStaffNotified:
+          routingResult.departmentStaffNotified || 0,
+        reason: routingResult.success
+          ? null
+          : routingResult.reason,
+      },
     });
   } catch (error) {
     console.error("AI retry controller error:", error);

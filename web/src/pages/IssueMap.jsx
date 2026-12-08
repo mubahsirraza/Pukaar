@@ -19,10 +19,9 @@ import {
 } from "lucide-react";
 import api from "../services/api";
 
-// Default center is used only when no report coordinates are available.
 const DEFAULT_CENTER = [30.3753, 69.3451];
 
-const STATUS_OPTIONS = [
+const ADMIN_STATUS_OPTIONS = [
   "PENDING_VERIFICATION",
   "VERIFIED_AND_ASSIGNED",
   "IN_PROGRESS",
@@ -31,9 +30,19 @@ const STATUS_OPTIONS = [
   "DUPLICATE",
 ];
 
+const DEPARTMENT_STATUS_OPTIONS = [
+  "ASSIGNED",
+  "IN_PROGRESS",
+  "RESOLVED",
+];
+
 const STATUS_LABELS = {
+  SUBMITTED: "Submitted",
+  AI_PROCESSING: "AI Processing",
   PENDING_VERIFICATION: "Pending Verification",
   VERIFIED_AND_ASSIGNED: "Verified & Assigned",
+  ASSIGNED: "Assigned",
+  ROUTING_FAILED: "Routing Failed",
   IN_PROGRESS: "In Progress",
   RESOLVED: "Resolved",
   REJECTED: "Rejected",
@@ -41,8 +50,12 @@ const STATUS_LABELS = {
 };
 
 const STATUS_COLORS = {
+  SUBMITTED: "bg-gray-100 text-gray-700",
+  AI_PROCESSING: "bg-indigo-100 text-indigo-700",
   PENDING_VERIFICATION: "bg-amber-100 text-amber-700",
   VERIFIED_AND_ASSIGNED: "bg-blue-100 text-blue-700",
+  ASSIGNED: "bg-blue-100 text-blue-700",
+  ROUTING_FAILED: "bg-red-100 text-red-700",
   IN_PROGRESS: "bg-violet-100 text-violet-700",
   RESOLVED: "bg-emerald-100 text-emerald-700",
   REJECTED: "bg-red-100 text-red-700",
@@ -78,7 +91,6 @@ const createReportIcon = (count) =>
     popupAnchor: [0, -42],
   });
 
-// Automatically adjusts the map to display available report locations.
 function FitMapToReports({ locations }) {
   const map = useMap();
 
@@ -98,7 +110,10 @@ function FitMapToReports({ locations }) {
         15
       );
     } else {
-      map.fitBounds(bounds, { padding: [45, 45], maxZoom: 15 });
+      map.fitBounds(bounds, {
+        padding: [45, 45],
+        maxZoom: 15,
+      });
     }
   }, [locations, map]);
 
@@ -118,47 +133,70 @@ function formatDate(date) {
   });
 }
 
-export default function IssueMap() {
-  const [reports, setReports] = useState([]);
-const [activeCategories, setActiveCategories] = useState([]);
-const [loading, setLoading] = useState(true);
-  const [error, setError] = useState("");
+export default function IssueMap({ user }) {
+  const currentUser =
+    user || JSON.parse(localStorage.getItem("pukaarUser") || "null");
 
+  const isDepartment = currentUser?.role === "DEPARTMENT";
+
+  const [reports, setReports] = useState([]);
+  const [activeCategories, setActiveCategories] = useState([]);
+  const [loading, setLoading] = useState(true);
+  const [error, setError] = useState("");
   const [statusFilter, setStatusFilter] = useState("ALL");
   const [categoryFilter, setCategoryFilter] = useState("ALL");
 
   const fetchReports = async () => {
-  try {
-    setLoading(true);
-    setError("");
+    try {
+      setLoading(true);
+      setError("");
 
-    const [reportsResponse, categoriesResponse] = await Promise.all([
-      api.get("/admin/reports/map"),
-      api.get("/admin/categories"),
-    ]);
+      if (isDepartment) {
+        const response = await api.get("/department/reports", {
+          params: { page: 1, limit: 50 },
+        });
 
-    setReports(reportsResponse.data.reports || []);
+        const departmentReports = response.data.reports || [];
 
-    setActiveCategories(
-      (categoriesResponse.data.categories || []).filter(
-        (category) => category.isActive
-      )
-    );
-  } catch (err) {
-    setError(
-      err.response?.data?.message ||
-        "Unable to load issue locations. Please try again."
-    );
-  } finally {
-    setLoading(false);
-  }
-};
+        setReports(departmentReports);
+
+        const categoryMap = new Map();
+
+        departmentReports.forEach((report) => {
+          if (report.category?.id) {
+            categoryMap.set(report.category.id, report.category);
+          }
+        });
+
+        setActiveCategories(Array.from(categoryMap.values()));
+      } else {
+        const [reportsResponse, categoriesResponse] = await Promise.all([
+          api.get("/admin/reports/map"),
+          api.get("/admin/categories"),
+        ]);
+
+        setReports(reportsResponse.data.reports || []);
+
+        setActiveCategories(
+          (categoriesResponse.data.categories || []).filter(
+            (category) => category.isActive
+          )
+        );
+      }
+    } catch (err) {
+      setError(
+        err.response?.data?.message ||
+          "Unable to load issue locations. Please try again."
+      );
+    } finally {
+      setLoading(false);
+    }
+  };
 
   useEffect(() => {
     fetchReports();
-  }, []);
+  }, [isDepartment]);
 
-  // Only reports with valid geographical coordinates can appear on the map.
   const validReports = useMemo(
     () =>
       reports.filter(
@@ -173,14 +211,11 @@ const [loading, setLoading] = useState(true);
     [reports]
   );
 
- 
-
   const filteredReports = useMemo(
     () =>
       validReports.filter((report) => {
         const matchesStatus =
-          statusFilter === "ALL" ||
-          report.status === statusFilter;
+          statusFilter === "ALL" || report.status === statusFilter;
 
         const matchesCategory =
           categoryFilter === "ALL" ||
@@ -191,7 +226,6 @@ const [loading, setLoading] = useState(true);
     [validReports, statusFilter, categoryFilter]
   );
 
-  // Reports at exactly the same coordinates share one marker.
   const locations = useMemo(() => {
     const groups = new Map();
 
@@ -214,8 +248,10 @@ const [loading, setLoading] = useState(true);
     return Array.from(groups.values());
   }, [filteredReports]);
 
-  const pendingCount = filteredReports.filter(
-    (report) => report.status === "PENDING_VERIFICATION"
+  const pendingCount = filteredReports.filter((report) =>
+    isDepartment
+      ? report.status === "ASSIGNED"
+      : report.status === "PENDING_VERIFICATION"
   ).length;
 
   const inProgressCount = filteredReports.filter(
@@ -265,10 +301,12 @@ const [loading, setLoading] = useState(true);
     );
   }
 
+  const statusOptions = isDepartment
+    ? DEPARTMENT_STATUS_OPTIONS
+    : ADMIN_STATUS_OPTIONS;
+
   return (
     <div className="space-y-6">
-
-      {/* Page heading */}
       <div className="flex flex-col justify-between gap-4 sm:flex-row sm:items-center">
         <div>
           <div className="flex items-center gap-2">
@@ -279,7 +317,9 @@ const [loading, setLoading] = useState(true);
           </div>
 
           <p className="mt-1 text-sm text-gray-500">
-            Explore reported civic issues across their geographical locations.
+            {isDepartment
+              ? "Explore reported issues assigned to your department."
+              : "Explore reported civic issues across their geographical locations."}
           </p>
         </div>
 
@@ -292,9 +332,7 @@ const [loading, setLoading] = useState(true);
         </button>
       </div>
 
-      {/* Statistics */}
       <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-4">
-
         <div className="rounded-xl border border-gray-100 bg-white p-5 shadow-sm">
           <div className="flex items-center justify-between">
             <p className="text-sm font-medium text-gray-500">
@@ -313,7 +351,7 @@ const [loading, setLoading] = useState(true);
         <div className="rounded-xl border border-gray-100 bg-white p-5 shadow-sm">
           <div className="flex items-center justify-between">
             <p className="text-sm font-medium text-gray-500">
-              Pending Verification
+              {isDepartment ? "Assigned" : "Pending Verification"}
             </p>
             <Clock className="text-amber-500" size={21} />
           </div>
@@ -321,7 +359,7 @@ const [loading, setLoading] = useState(true);
             {pendingCount}
           </h3>
           <p className="mt-1 text-xs text-gray-400">
-            Awaiting administrator review
+            {isDepartment ? "Awaiting department action" : "Awaiting administrator review"}
           </p>
         </div>
 
@@ -356,7 +394,6 @@ const [loading, setLoading] = useState(true);
         </div>
       </div>
 
-      {/* Filters */}
       <div className="rounded-xl border border-gray-100 bg-white p-4 shadow-sm">
         <div className="mb-3 flex items-center gap-2">
           <Filter size={17} className="text-gray-500" />
@@ -366,7 +403,6 @@ const [loading, setLoading] = useState(true);
         </div>
 
         <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
-
           <div>
             <label className="mb-1.5 block text-xs font-medium text-gray-500">
               Report Status
@@ -379,7 +415,7 @@ const [loading, setLoading] = useState(true);
             >
               <option value="ALL">All Statuses</option>
 
-              {STATUS_OPTIONS.map((status) => (
+              {statusOptions.map((status) => (
                 <option key={status} value={status}>
                   {formatStatus(status)}
                 </option>
@@ -399,20 +435,17 @@ const [loading, setLoading] = useState(true);
             >
               <option value="ALL">All Categories</option>
 
-             {activeCategories.map((category) => (
-  <option key={category.id} value={category.id}>
-    {category.name}
-  </option>
-))}
+              {activeCategories.map((category) => (
+                <option key={category.id} value={category.id}>
+                  {category.name}
+                </option>
+              ))}
             </select>
           </div>
-
         </div>
       </div>
 
-      {/* Interactive map */}
       <div className="overflow-hidden rounded-xl border border-gray-200 bg-white shadow-sm">
-
         <div className="flex flex-col justify-between gap-2 border-b border-gray-100 px-5 py-4 sm:flex-row sm:items-center">
           <div className="flex items-center gap-2">
             <Layers size={19} className="text-blue-600" />
@@ -552,13 +585,11 @@ const [loading, setLoading] = useState(true);
         </div>
       </div>
 
-      {/* No coordinate warning */}
       {reports.length > validReports.length && (
         <div className="rounded-lg border border-amber-200 bg-amber-50 p-4 text-sm text-amber-800">
           {reports.length - validReports.length} report(s) have missing or invalid coordinates and cannot be displayed on the map.
         </div>
       )}
-
     </div>
   );
 }

@@ -1,5 +1,5 @@
 
-import React, { useState } from 'react';
+import { useState } from 'react';
 import {
   ActivityIndicator,
   Alert,
@@ -11,6 +11,7 @@ import {
   Text,
   TextInput,
   View,
+  type TextStyle,
 } from 'react-native';
 import { Image } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
@@ -36,6 +37,7 @@ export default function RegisterScreen() {
   const [error, setError] = useState('');
 
   const textFont = isRTL ? fontFamily : fonts.regular;
+  const regularFont = isRTL ? fontFamily : fonts.regular;
   const mediumFont = isRTL ? fontFamily : fonts.medium;
   const boldFont = isRTL ? fontFamily : fonts.bold;
 
@@ -88,8 +90,8 @@ export default function RegisterScreen() {
         ...(cleanPhone ? { phone: cleanPhone } : {}),
       });
 
-      // Registration also stores the returned JWT.
-      // Sign out here because the user must sign in through the login screen.
+      // Registration stores the returned JWT.
+      // Sign out so the user can sign in through the login screen.
       await authService.logout();
 
       Alert.alert(
@@ -120,18 +122,21 @@ export default function RegisterScreen() {
     }
   };
 
-  const inputStyle = [
+  // Explicit TextStyle typing prevents TypeScript from widening
+  // the textAlign values to a generic string.
+  const inputStyle: TextStyle[] = [
     styles.input,
     {
-      fontFamily: fonts.regular,
+      fontFamily: regularFont,
       textAlign: isRTL ? 'right' : 'left',
+      writingDirection: isRTL ? 'rtl' : 'ltr',
     },
   ];
 
-  const labelStyle = [
+  const labelStyle: TextStyle[] = [
     styles.label,
     {
-      fontFamily: mediumFont,
+      fontFamily: fontFamily,
       textAlign: isRTL ? 'right' : 'left',
     },
   ];
@@ -182,7 +187,7 @@ export default function RegisterScreen() {
               <Image
                 source={require('../../../assets/images/pukaar-logo.png')}
                 style={styles.logo}
-                contentFit="contain"
+                resizeMode="contain"
               />
 
               <View style={styles.communityBadge}>
@@ -223,17 +228,13 @@ export default function RegisterScreen() {
             <View style={styles.formCard}>
               {/* Full name */}
               <Text style={labelStyle}>{t.auth.fullName}</Text>
+
               <TextInput
                 value={name}
                 onChangeText={setName}
                 placeholder={t.auth.fullNamePlaceholder}
                 placeholderTextColor={colors.textSecondary}
-                style={[
-                  inputStyle,
-                  {
-                    writingDirection: isRTL ? 'rtl' : 'ltr',
-                  },
-                ]}
+                style={inputStyle}
                 autoCapitalize="words"
                 autoCorrect={false}
                 editable={!isLoading}
@@ -242,6 +243,7 @@ export default function RegisterScreen() {
 
               {/* Email */}
               <Text style={labelStyle}>{t.auth.email}</Text>
+
               <TextInput
                 value={email}
                 onChangeText={setEmail}
@@ -258,6 +260,7 @@ export default function RegisterScreen() {
 
               {/* Phone */}
               <Text style={labelStyle}>{t.auth.phone}</Text>
+
               <TextInput
                 value={phone}
                 onChangeText={setPhone}
@@ -271,6 +274,7 @@ export default function RegisterScreen() {
 
               {/* Password */}
               <Text style={labelStyle}>{t.auth.password}</Text>
+
               <View style={styles.passwordContainer}>
                 <TextInput
                   value={password}
@@ -304,6 +308,7 @@ export default function RegisterScreen() {
               <Text style={labelStyle}>
                 {t.auth.confirmPassword}
               </Text>
+
               <View style={styles.passwordContainer}>
                 <TextInput
                   value={confirmPassword}

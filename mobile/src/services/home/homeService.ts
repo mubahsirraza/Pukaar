@@ -17,6 +17,17 @@ export interface CitizenReport {
   department: {
     name: string;
   } | null;
+  classificationSource?: 'ADMIN_VERIFIED' | 'AI_SUGGESTED' | 'PENDING';
+classificationVerified?: boolean;
+
+departmentAssignmentStatus?:
+  | 'VERIFIED'
+  | 'SUGGESTED'
+  | 'NO_ROUTING_RULE'
+  | 'AMBIGUOUS_ROUTING'
+  | 'CATEGORY_NOT_CONFIGURED'
+  | 'NO_CATEGORY_MATCH'
+  | 'PENDING';
 }
 
 interface MyReportsResponse {

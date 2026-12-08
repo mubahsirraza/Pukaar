@@ -39,10 +39,8 @@ export default function Login({ onLogin }) {
         throw new Error(data.message || "Unable to sign in.");
       }
 
-      if (data.user.role !== "ADMIN") {
-        throw new Error(
-          "Access restricted to authorized administrators."
-        );
+      if (!["ADMIN", "DEPARTMENT"].includes(data.user.role)) {
+        throw new Error("Access restricted to authorized staff members.");
       }
 
       localStorage.setItem("pukaarToken", data.token);
@@ -76,7 +74,6 @@ export default function Login({ onLogin }) {
 
   return (
     <main className="relative flex min-h-screen items-center justify-center overflow-hidden bg-[#F3F6FB] px-4 py-8 sm:px-6">
-
       {/* Background decoration */}
       <div className="pointer-events-none absolute -left-40 -top-40 h-[480px] w-[480px] rounded-full bg-blue-200/30 blur-[100px]" />
       <div className="pointer-events-none absolute -bottom-48 -right-32 h-[520px] w-[520px] rounded-full bg-indigo-200/30 blur-[110px]" />
@@ -84,17 +81,13 @@ export default function Login({ onLogin }) {
 
       {/* Main authentication card */}
       <div className="relative z-10 grid w-full max-w-[1050px] overflow-hidden rounded-[28px] border border-white/80 bg-white/90 shadow-[0_25px_80px_rgba(16,36,62,0.14)] backdrop-blur-2xl lg:grid-cols-2">
-
         {/* Left branding panel */}
         <section className="relative hidden min-h-[680px] flex-col justify-between overflow-hidden bg-[#10243E] p-12 text-white lg:flex">
-
-          {/* Decorative shapes */}
           <div className="pointer-events-none absolute -right-28 -top-28 h-80 w-80 rounded-full border border-white/10" />
           <div className="pointer-events-none absolute -right-16 -top-16 h-56 w-56 rounded-full border border-white/10" />
           <div className="pointer-events-none absolute -bottom-36 -left-24 h-96 w-96 rounded-full bg-[#2563EB]/25 blur-3xl" />
           <div className="pointer-events-none absolute bottom-20 right-10 h-40 w-40 rounded-full border border-blue-300/10" />
 
-          {/* Brand */}
           <div className="relative z-10 flex items-center gap-4">
             <div className="flex h-12 w-12 shrink-0 items-center justify-center rounded-2xl border border-white/30 bg-white/15 text-white shadow-lg shadow-black/10 backdrop-blur-xl">
               <ShieldCheck size={29} weight="bold" />
@@ -104,18 +97,16 @@ export default function Login({ onLogin }) {
               <h1 className="text-[23px] font-bold leading-tight tracking-[0.13em]">
                 PUKAAR
               </h1>
-
               <p className="text-[10px] font-medium leading-relaxed tracking-[0.17em] text-blue-200/80">
                 CIVIC RESPONSE PLATFORM
               </p>
             </div>
           </div>
 
-          {/* Branding content */}
           <div className="relative z-10 max-w-[390px] py-10">
             <div className="mb-8 inline-flex items-center gap-3 rounded-full border border-white/20 bg-white/[0.10] px-5 py-3 text-xs font-semibold tracking-wide text-blue-100 shadow-lg shadow-black/5 backdrop-blur-xl">
               <span className="h-2 w-2 shrink-0 rounded-full bg-emerald-400 shadow-[0_0_10px_rgba(52,211,153,0.7)]" />
-              Administration Portal
+              Staff Management Portal
             </div>
 
             <h2 className="text-[42px] font-bold leading-[1.17] tracking-tight">
@@ -126,16 +117,15 @@ export default function Login({ onLogin }) {
             </h2>
 
             <p className="mt-7 max-w-[350px] text-[15px] leading-8 text-slate-300">
-              Manage civic reports, coordinate departments, and
-              monitor community issues through one centralized
-              platform.
+              Manage civic reports, coordinate departments, and monitor
+              community issues through one centralized platform.
             </p>
 
             <div className="mt-11 space-y-5">
               {[
                 "Centralized issue management",
                 "AI-assisted report classification",
-                "Transparent administrative monitoring",
+                "Department-level coordination",
               ].map((item) => (
                 <div
                   key={item}
@@ -152,7 +142,6 @@ export default function Login({ onLogin }) {
             </div>
           </div>
 
-          {/* Footer */}
           <div className="relative z-10 flex items-center justify-between border-t border-white/10 pt-6 text-xs text-slate-400">
             <span>© {new Date().getFullYear()} Pukaar</span>
             <span>Civic Response Platform</span>
@@ -161,9 +150,7 @@ export default function Login({ onLogin }) {
 
         {/* Right authentication panel */}
         <section className="flex min-h-[680px] flex-col justify-center px-6 py-10 sm:px-12 lg:px-14">
-
           <div className="mx-auto w-full max-w-[390px]">
-
             {/* Mobile branding */}
             <div className="mb-12 flex items-center gap-4 lg:hidden">
               <div className="flex h-12 w-12 shrink-0 items-center justify-center rounded-2xl bg-[#10243E] text-white shadow-lg shadow-blue-950/15">
@@ -174,7 +161,6 @@ export default function Login({ onLogin }) {
                 <h1 className="text-xl font-bold leading-tight tracking-[0.12em] text-[#10243E]">
                   PUKAAR
                 </h1>
-
                 <p className="text-[10px] font-semibold tracking-[0.15em] text-slate-400">
                   CIVIC RESPONSE PLATFORM
                 </p>
@@ -183,26 +169,21 @@ export default function Login({ onLogin }) {
 
             {mode === "login" ? (
               <>
-                {/* Login heading */}
                 <div className="mb-9">
                   <p className="mb-3 text-xs font-bold uppercase tracking-[2px] text-[#2563EB]">
                     Welcome back
                   </p>
 
                   <h2 className="text-[32px] font-bold tracking-tight text-[#10243E]">
-                    Admin sign in
+                    Staff sign in
                   </h2>
 
                   <p className="mt-3 text-sm leading-7 text-slate-500">
-                    Sign in to access your Pukaar administration
-                    dashboard.
+                    Sign in to access your Pukaar management workspace.
                   </p>
                 </div>
 
-                {/* Login form */}
                 <form onSubmit={handleLogin} className="space-y-6">
-
-                  {/* Email */}
                   <div>
                     <label
                       htmlFor="login-email"
@@ -224,13 +205,12 @@ export default function Login({ onLogin }) {
                         autoComplete="username"
                         value={email}
                         onChange={(e) => setEmail(e.target.value)}
-                        placeholder="admin@example.com"
+                        placeholder="staff@example.com"
                         className="h-[54px] w-full rounded-xl border border-slate-200 bg-[#FAFBFD] pl-12 pr-4 text-sm text-[#10243E] outline-none transition duration-200 placeholder:text-slate-400 hover:border-slate-300 focus:border-[#2563EB] focus:bg-white focus:ring-4 focus:ring-blue-500/10"
                       />
                     </div>
                   </div>
 
-                  {/* Password */}
                   <div>
                     <div className="mb-2.5 flex items-center justify-between">
                       <label
@@ -283,7 +263,6 @@ export default function Login({ onLogin }) {
                     </div>
                   </div>
 
-                  {/* Error */}
                   {error && (
                     <div
                       role="alert"
@@ -293,13 +272,12 @@ export default function Login({ onLogin }) {
                     </div>
                   )}
 
-                  {/* Submit */}
                   <button
                     type="submit"
                     disabled={loading}
                     className="flex h-[54px] w-full items-center justify-center gap-2 rounded-xl bg-[#2563EB] text-sm font-semibold text-white shadow-lg shadow-blue-600/20 transition duration-200 hover:-translate-y-0.5 hover:bg-[#1D4ED8] hover:shadow-blue-600/30 focus-visible:outline-none focus-visible:ring-4 focus-visible:ring-blue-500/20 disabled:cursor-not-allowed disabled:opacity-60 disabled:hover:translate-y-0"
                   >
-                    {loading ? "Signing in..." : "Sign in to dashboard"}
+                    {loading ? "Signing in..." : "Sign in to workspace"}
 
                     {!loading && (
                       <ArrowRight size={18} weight="bold" />
@@ -309,7 +287,6 @@ export default function Login({ onLogin }) {
               </>
             ) : (
               <>
-                {/* Back */}
                 <button
                   type="button"
                   onClick={() => switchMode("login")}
@@ -319,7 +296,6 @@ export default function Login({ onLogin }) {
                   Back to sign in
                 </button>
 
-                {/* Forgot password heading */}
                 <div className="mb-9">
                   <div className="mb-6 flex h-14 w-14 items-center justify-center rounded-2xl border border-blue-100 bg-blue-50 text-[#2563EB] shadow-sm">
                     <LockKey size={28} weight="duotone" />
@@ -334,12 +310,11 @@ export default function Login({ onLogin }) {
                   </h2>
 
                   <p className="mt-3 text-sm leading-7 text-slate-500">
-                    Enter your registered email address to begin
-                    recovering access to your account.
+                    Enter your registered email address to begin recovering
+                    access to your account.
                   </p>
                 </div>
 
-                {/* Forgot password form */}
                 <form
                   onSubmit={handleForgotPassword}
                   className="space-y-6"
@@ -368,7 +343,7 @@ export default function Login({ onLogin }) {
                           setEmail(e.target.value);
                           setNotice("");
                         }}
-                        placeholder="admin@example.com"
+                        placeholder="staff@example.com"
                         className="h-[54px] w-full rounded-xl border border-slate-200 bg-[#FAFBFD] pl-12 pr-4 text-sm text-[#10243E] outline-none transition duration-200 placeholder:text-slate-400 hover:border-slate-300 focus:border-[#2563EB] focus:bg-white focus:ring-4 focus:ring-blue-500/10"
                       />
                     </div>
@@ -379,10 +354,7 @@ export default function Login({ onLogin }) {
                       role="status"
                       className="flex gap-3 rounded-xl border border-blue-100 bg-blue-50 p-4 text-sm leading-6 text-blue-800"
                     >
-                      <Info
-                        size={20}
-                        className="mt-0.5 shrink-0"
-                      />
+                      <Info size={20} className="mt-0.5 shrink-0" />
                       <p>{notice}</p>
                     </div>
                   )}
@@ -398,11 +370,10 @@ export default function Login({ onLogin }) {
               </>
             )}
 
-            {/* Footer */}
             <div className="mt-11 border-t border-slate-100 pt-6">
               <div className="flex items-center justify-center gap-2 text-xs font-medium text-slate-400">
                 <ShieldCheck size={16} />
-                Secure administrator authentication
+                Secure staff authentication
               </div>
 
               <p className="mt-3 text-center text-[11px] leading-5 text-slate-400">

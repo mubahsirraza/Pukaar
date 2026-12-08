@@ -431,30 +431,34 @@ export default function CitizenHomeScreen() {
             </View>
           </View>
 
-          {/* RECENT REPORTS HEADER */}
-          <View
-            style={[
-              styles.sectionHeader,
-              isRTL && styles.rowRTL,
-            ]}
-          >
-            <Text
-              style={[
-                styles.sectionTitle,
-                {
-                  fontFamily: boldFont,
-                  textAlign: isRTL ? 'right' : 'left',
-                },
-              ]}
-            >
-              {t.home.recentReports}
-            </Text>
+         {/* RECENT REPORTS HEADER */}
+<View
+  style={[
+    styles.sectionHeader,
+    isRTL && styles.rowRTL,
+  ]}
+>
+  <Text
+    style={[
+      styles.sectionTitle,
+      {
+        fontFamily: boldFont,
+        textAlign: isRTL ? 'right' : 'left',
+      },
+    ]}
+  >
+    {t.home.recentReports}
+  </Text>
 
-            <Text style={[styles.reportCount, { fontFamily: mediumFont }]}>
-              {reports.length}
-            </Text>
-          </View>
-
+  <Pressable
+    onPress={() => router.push('/my-reports')}
+    style={styles.viewAllButton}
+  >
+    <Text style={[styles.viewAllText, { fontFamily: mediumFont }]}>
+      {t.home.viewAll}
+    </Text>
+  </Pressable>
+</View>
           {/* EMPTY STATE */}
           {recentReports.length === 0 ? (
             <View style={styles.emptyCard}>
@@ -890,11 +894,17 @@ const styles = StyleSheet.create({
     marginTop: 5,
   },
 
-  reportCount: {
-    color: colors.secondary,
-    fontSize: 12,
-  },
+  viewAllButton: {
+  paddingHorizontal: 12,
+  paddingVertical: 7,
+  borderRadius: 10,
+  backgroundColor: colors.successBackground,
+},
 
+viewAllText: {
+  color: colors.primary,
+  fontSize: 12,
+},
   reportCard: {
     backgroundColor: colors.surface,
     borderRadius: 16,

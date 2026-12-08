@@ -15,8 +15,8 @@ const {
 
 const router = express.Router();
 
-// All notification routes require citizen authentication.
-router.use(protect, authorize("CITIZEN"));
+// Citizens and department staff can access their own notifications.
+router.use(protect, authorize("CITIZEN", "DEPARTMENT"));
 
 // Get all notifications.
 router.get("/", getMyNotifications);

@@ -19,29 +19,19 @@ app.use(helmet());
 // ==========================================
 
 const allowedOrigins = [
-  // Existing frontend URL from environment
   process.env.CLIENT_URL,
-
-  // Local development - Expo Web
   "http://localhost:8081",
   "http://127.0.0.1:8081",
-
-  // Local development - Expo legacy
   "http://localhost:19006",
   "http://127.0.0.1:19006",
-
-  // Local development - Vite
   "http://localhost:5173",
   "http://127.0.0.1:5173",
-
-  // Local development - other common ports
   "http://localhost:3000",
   "http://127.0.0.1:3000",
 ].filter(Boolean);
 
 const corsOptions = {
   origin: (origin, callback) => {
-    // Allow native mobile apps, Thunder Client and server-to-server requests
     if (!origin) {
       return callback(null, true);
     }
@@ -71,13 +61,10 @@ const corsOptions = {
   ],
 
   credentials: true,
-
   optionsSuccessStatus: 204,
-
   maxAge: 86400,
 };
 
-// Apply CORS before routes and other request handlers
 app.use(cors(corsOptions));
 
 // ==========================================
@@ -85,7 +72,6 @@ app.use(cors(corsOptions));
 // ==========================================
 
 app.use(express.json({ limit: "10mb" }));
-
 app.use(express.urlencoded({ extended: true }));
 
 // ==========================================
@@ -103,9 +89,7 @@ const apiLimiter = rateLimit({
   limit: 100,
   standardHeaders: "draft-8",
   legacyHeaders: false,
-
   skip: (req) => req.path === "/health",
-
   message: {
     success: false,
     message: "Too many requests. Please try again after 15 minutes.",
@@ -121,12 +105,25 @@ app.use("/api", apiLimiter);
 app.use("/api/auth", require("./routes/authRoutes"));
 
 // ==========================================
-// CITIZEN ROUTES
+// CITIZEN AND SHARED ROUTES
 // ==========================================
 
 app.use("/api/reports", require("./routes/reportRoutes"));
-
 app.use("/api/notifications", require("./routes/notificationRoutes"));
+
+// ==========================================
+// DEPARTMENT STAFF ROUTES
+// ==========================================
+
+app.use(
+  "/api/department/reports",
+  require("./routes/departmentReportRoutes")
+);
+
+app.use(
+  "/api/department/transfers",
+  require("./routes/departmentTransferRoutes")
+);
 
 // ==========================================
 // ADMINISTRATOR ROUTES
@@ -138,11 +135,18 @@ app.use("/api/admin/citizens", require("./routes/adminCitizenRoutes"));
 
 app.use("/api/admin/departments", require("./routes/departmentRoutes"));
 
+app.use("/api/admin/department-users", require("./routes/departmentUserRoutes"));
+
 app.use("/api/admin/categories", require("./routes/categoryRoutes"));
 
 app.use("/api/admin/routing-rules", require("./routes/routingRuleRoutes"));
 
 app.use("/api/admin/analytics", require("./routes/analyticsRoutes"));
+
+app.use(
+  "/api/admin/report-transfers",
+  require("./routes/adminTransferRoutes")
+);
 
 // ==========================================
 // PUBLIC ROUTES
@@ -176,7 +180,7 @@ app.use((req, res) => {
 
 // ==========================================
 // CENTRALIZED ERROR HANDLER
-// Must remain last
+// Must remain last.
 // ==========================================
 
 app.use(errorHandler);

@@ -178,22 +178,20 @@ export default function ForgotPasswordScreen() {
                     {t.auth.email}
                   </Text>
 
-                  <TextInput
-                    style={styles.input}
-                    placeholder={t.auth.emailPlaceholder}
-                    placeholderTextColor="#92978F"
-                    value={email}
-                    onChangeText={setEmail}
-                    keyboardType="email-address"
-                    autoCapitalize="none"
-                    autoCorrect={false}
-                    autoComplete="email"
-                    editable={!loading}
-                    returnKeyType="send"
-                    onSubmitEditing={handleSubmit}
-                    textAlign="left"
-                    writingDirection="ltr"
-                  />
+                <TextInput
+  style={{
+    height: 54,
+    borderWidth: 1,
+    borderColor: colors.border,
+    borderRadius: 12,
+    paddingHorizontal: 15,
+    fontFamily: fonts.medium,
+    fontSize: 14,
+    color: colors.text,
+    backgroundColor: colors.background,
+    writingDirection: 'ltr',
+  }}
+/>
 
                   {error ? (
                     <View style={styles.errorBox}>

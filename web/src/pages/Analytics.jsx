@@ -17,12 +17,12 @@ import {
 
 import api from "../services/api";
 
-// Chart colors
 const STATUS_COLORS = {
   SUBMITTED: "#64748B",
   AI_PROCESSING: "#8B5CF6",
   PENDING_VERIFICATION: "#F59E0B",
   VERIFIED_AND_ASSIGNED: "#3B82F6",
+  ASSIGNED: "#3B82F6",
   IN_PROGRESS: "#06B6D4",
   RESOLVED: "#16A34A",
   REJECTED: "#EF4444",
@@ -35,11 +35,9 @@ const SEVERITY_COLORS = {
   HIGH: "#EF4444",
 };
 
-// Format numbers
 const formatNumber = (value) =>
   Number(value || 0).toLocaleString("en-US");
 
-// Format status names
 const formatLabel = (value = "") =>
   String(value)
     .toLowerCase()
@@ -47,7 +45,6 @@ const formatLabel = (value = "") =>
     .map((word) => word.charAt(0).toUpperCase() + word.slice(1))
     .join(" ");
 
-// Reusable clickable metric card
 function MetricCard({
   title,
   value,
@@ -97,13 +94,17 @@ function MetricCard({
   );
 }
 
-// Reusable chart container
 function ChartPanel({ title, description, children }) {
   return (
     <section className="dashboard-card min-w-0 rounded-2xl border border-slate-100 bg-white p-5 shadow-sm sm:p-6">
       <div className="mb-6">
-        <h3 className="font-semibold text-[#10243E]">{title}</h3>
-        <p className="mt-1 text-xs text-slate-400">{description}</p>
+        <h3 className="font-semibold text-[#10243E]">
+          {title}
+        </h3>
+
+        <p className="mt-1 text-xs text-slate-400">
+          {description}
+        </p>
       </div>
 
       {children}
@@ -111,19 +112,31 @@ function ChartPanel({ title, description, children }) {
   );
 }
 
-// Empty chart message
-function EmptyChart({ message = "No data available yet." }) {
+function EmptyChart({
+  message = "No data available yet.",
+}) {
   return (
     <div className="flex h-[260px] items-center justify-center rounded-xl bg-slate-50">
       <div className="text-center">
         <p className="text-3xl text-slate-300">—</p>
-        <p className="mt-2 text-sm text-slate-400">{message}</p>
+
+        <p className="mt-2 text-sm text-slate-400">
+          {message}
+        </p>
       </div>
     </div>
   );
 }
 
-export default function Analytics({ onNavigateToReports }) {
+export default function Analytics({
+  user,
+  onNavigateToReports,
+}) {
+  const currentUser =
+    user || JSON.parse(localStorage.getItem("pukaarUser") || "null");
+
+  const isDepartment = currentUser?.role === "DEPARTMENT";
+
   const [selectedYear, setSelectedYear] = useState(
     new Date().getFullYear()
   );
@@ -132,12 +145,37 @@ export default function Analytics({ onNavigateToReports }) {
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
 
-  // Fetch all analytics endpoints
   const fetchAnalytics = useCallback(async () => {
     setLoading(true);
     setError("");
 
     try {
+      if (isDepartment) {
+        const response = await api.get(
+          "/department/reports/analytics",
+          {
+            params: {
+              year: selectedYear,
+            },
+          }
+        );
+
+        const data = response.data;
+
+        setAnalytics({
+          department: data.department || {},
+          overview: data.overview || {},
+          statuses: data.statuses || [],
+          categories: data.categories || [],
+          severities: data.severities || [],
+          departments: data.departments || [],
+          monthly: data.monthly || [],
+          resolution: data.resolution || {},
+        });
+
+        return;
+      }
+
       const [
         overviewResponse,
         statusResponse,
@@ -153,7 +191,9 @@ export default function Analytics({ onNavigateToReports }) {
         api.get("/admin/analytics/by-severity"),
         api.get("/admin/analytics/by-department"),
         api.get("/admin/analytics/monthly", {
-          params: { year: selectedYear },
+          params: {
+            year: selectedYear,
+          },
         }),
         api.get("/admin/analytics/resolution"),
       ]);
@@ -177,20 +217,18 @@ export default function Analytics({ onNavigateToReports }) {
     } finally {
       setLoading(false);
     }
-  }, [selectedYear]);
+  }, [selectedYear, isDepartment]);
 
   useEffect(() => {
     fetchAnalytics();
   }, [fetchAnalytics]);
 
-  // Navigate to All Reports with a selected status
   const handleMetricClick = (status = "") => {
     if (typeof onNavigateToReports === "function") {
       onNavigateToReports(status);
     }
   };
 
-  // Prepare chart data
   const overview = analytics?.overview || {};
   const resolution = analytics?.resolution || {};
 
@@ -221,22 +259,97 @@ export default function Analytics({ onNavigateToReports }) {
     }));
 
   const years = Array.from(
-    { length: 5 },
+    {
+      length: 5,
+    },
     (_, index) => new Date().getFullYear() - index
   );
 
   const resolutionRate = Number(
-    resolution.resolutionRate ?? overview.resolutionRate ?? 0
+    resolution.resolutionRate ??
+      overview.resolutionRate ??
+      0
   );
 
   const averageResolutionTime = Number(
     resolution.averageResolutionTimeHours || 0
   );
 
+  const metricCards = isDepartment
+    ? [
+        {
+          title: "Total Reports",
+          value: overview.totalReports,
+          description: "Reports assigned to your department",
+          accent: "bg-blue-500",
+          status: "",
+        },
+        {
+          title: "Pending Verification",
+          value: overview.pendingVerification,
+          description: "Reports awaiting verification",
+          accent: "bg-amber-500",
+          status: "PENDING_VERIFICATION",
+        },
+        {
+          title: "In Progress",
+          value: overview.inProgress,
+          description: "Currently being addressed",
+          accent: "bg-cyan-500",
+          status: "IN_PROGRESS",
+        },
+        {
+          title: "Resolved Reports",
+          value: overview.resolved,
+          description: "Successfully resolved reports",
+          accent: "bg-green-500",
+          status: "RESOLVED",
+        },
+      ]
+    : [
+        {
+          title: "Total Reports",
+          value: overview.totalReports,
+          description: "All reports in the system",
+          accent: "bg-blue-500",
+          status: "",
+        },
+        {
+          title: "Pending Verification",
+          value: overview.pendingVerification,
+          description: "Awaiting admin verification",
+          accent: "bg-amber-500",
+          status: "PENDING_VERIFICATION",
+        },
+        {
+          title: "In Progress",
+          value: overview.inProgress,
+          description: "Currently being addressed",
+          accent: "bg-cyan-500",
+          status: "IN_PROGRESS",
+        },
+        {
+          title: "Resolved Reports",
+          value: overview.resolved,
+          description: "Successfully resolved reports",
+          accent: "bg-green-500",
+          status: "RESOLVED",
+        },
+      ];
+
+  if (loading && !analytics) {
+    return (
+      <div className="rounded-xl border border-blue-100 bg-blue-50 p-6">
+        <p className="text-sm font-medium text-blue-800">
+          Loading analytics from the server...
+        </p>
+      </div>
+    );
+  }
+
   return (
     <div className="space-y-6">
-
-      {/* PAGE HEADER */}
+      {/* Page Header */}
       <div className="flex flex-col justify-between gap-4 sm:flex-row sm:items-center">
         <div>
           <h2 className="text-2xl font-bold tracking-tight text-[#10243E]">
@@ -244,7 +357,9 @@ export default function Analytics({ onNavigateToReports }) {
           </h2>
 
           <p className="mt-2 text-sm text-slate-500">
-            Monitor civic reports, issue trends and resolution performance.
+            {isDepartment
+              ? `Monitor reports and resolution performance within ${analytics?.department?.name || "your department"}.`
+              : "Monitor civic reports, issue trends and resolution performance."}
           </p>
         </div>
 
@@ -254,12 +369,15 @@ export default function Analytics({ onNavigateToReports }) {
           disabled={loading}
           className="inline-flex items-center justify-center gap-2 rounded-xl bg-[#2563EB] px-4 py-2.5 text-sm font-semibold text-white shadow-sm transition hover:bg-blue-700 disabled:cursor-not-allowed disabled:opacity-60"
         >
-          <span className={loading ? "animate-spin" : ""}>↻</span>
+          <span className={loading ? "animate-spin" : ""}>
+            ↻
+          </span>
+
           Refresh Data
         </button>
       </div>
 
-      {/* ERROR MESSAGE */}
+      {/* Error Message */}
       {error && (
         <div className="flex flex-col gap-3 rounded-xl border border-red-200 bg-red-50 p-4 sm:flex-row sm:items-center sm:justify-between">
           <div>
@@ -267,7 +385,9 @@ export default function Analytics({ onNavigateToReports }) {
               Analytics could not be loaded
             </p>
 
-            <p className="mt-1 text-sm text-red-700">{error}</p>
+            <p className="mt-1 text-sm text-red-700">
+              {error}
+            </p>
           </div>
 
           <button
@@ -280,16 +400,7 @@ export default function Analytics({ onNavigateToReports }) {
         </div>
       )}
 
-      {/* LOADING MESSAGE */}
-      {loading && !analytics && (
-        <div className="rounded-xl border border-blue-100 bg-blue-50 p-4">
-          <p className="text-sm font-medium text-blue-800">
-            Loading analytics from the server...
-          </p>
-        </div>
-      )}
-
-      {/* REPORT OVERVIEW */}
+      {/* Overview Cards */}
       <section>
         <div className="mb-4 flex items-center justify-between">
           <h3 className="font-semibold text-[#10243E]">
@@ -297,56 +408,34 @@ export default function Analytics({ onNavigateToReports }) {
           </h3>
 
           <span className="text-xs text-slate-400">
-            All-time statistics
+            {isDepartment
+              ? analytics?.department?.name || "Department statistics"
+              : "All-time statistics"}
           </span>
         </div>
 
         <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-4">
-          <MetricCard
-            title="Total Reports"
-            value={analytics ? formatNumber(overview.totalReports) : "—"}
-            description="All reports in the system"
-            accent="bg-blue-500"
-            disabled={!analytics}
-            onClick={() => handleMetricClick("")}
-          />
-
-          <MetricCard
-            title="Pending Verification"
-            value={
-              analytics
-                ? formatNumber(overview.pendingVerification)
-                : "—"
-            }
-            description="Awaiting admin verification"
-            accent="bg-amber-500"
-            disabled={!analytics}
-            onClick={() =>
-              handleMetricClick("PENDING_VERIFICATION")
-            }
-          />
-
-          <MetricCard
-            title="In Progress"
-            value={analytics ? formatNumber(overview.inProgress) : "—"}
-            description="Currently being addressed"
-            accent="bg-cyan-500"
-            disabled={!analytics}
-            onClick={() => handleMetricClick("IN_PROGRESS")}
-          />
-
-          <MetricCard
-            title="Resolved Reports"
-            value={analytics ? formatNumber(overview.resolved) : "—"}
-            description="Successfully resolved reports"
-            accent="bg-green-500"
-            disabled={!analytics}
-            onClick={() => handleMetricClick("RESOLVED")}
-          />
+          {metricCards.map((metric) => (
+            <MetricCard
+              key={metric.title}
+              title={metric.title}
+              value={
+                analytics
+                  ? formatNumber(metric.value)
+                  : "—"
+              }
+              description={metric.description}
+              accent={metric.accent}
+              disabled={!analytics}
+              onClick={() =>
+                handleMetricClick(metric.status)
+              }
+            />
+          ))}
         </div>
       </section>
 
-      {/* RESOLUTION METRICS */}
+      {/* Performance Metrics */}
       <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
         <div className="rounded-2xl bg-[#10243E] p-6 text-white shadow-sm">
           <p className="text-sm font-medium text-blue-100/70">
@@ -354,7 +443,9 @@ export default function Analytics({ onNavigateToReports }) {
           </p>
 
           <h3 className="mt-3 text-4xl font-bold">
-            {analytics ? `${resolutionRate.toFixed(1)}%` : "—"}
+            {analytics
+              ? `${resolutionRate.toFixed(1)}%`
+              : "—"}
           </h3>
 
           <p className="mt-2 text-xs text-blue-100/60">
@@ -381,10 +472,14 @@ export default function Analytics({ onNavigateToReports }) {
         </div>
       </div>
 
-      {/* MONTHLY REPORT TRENDS */}
+      {/* Monthly Reporting Trends */}
       <ChartPanel
         title="Monthly Reporting Trends"
-        description="Number of reports submitted in each month."
+        description={
+          isDepartment
+            ? "Monthly reports submitted to your department."
+            : "Number of reports submitted in each month."
+        }
       >
         <div className="mb-5 flex items-center justify-between gap-3">
           <span className="text-xs text-slate-400">
@@ -410,7 +505,12 @@ export default function Analytics({ onNavigateToReports }) {
           <ResponsiveContainer width="100%" height={300}>
             <BarChart
               data={analytics.monthly}
-              margin={{ top: 10, right: 10, left: -15, bottom: 5 }}
+              margin={{
+                top: 10,
+                right: 10,
+                left: -15,
+                bottom: 5,
+              }}
             >
               <CartesianGrid
                 strokeDasharray="3 3"
@@ -420,15 +520,23 @@ export default function Analytics({ onNavigateToReports }) {
 
               <XAxis
                 dataKey="monthName"
-                tickFormatter={(value) => String(value).slice(0, 3)}
-                tick={{ fill: "#94A3B8", fontSize: 11 }}
+                tickFormatter={(value) =>
+                  String(value).slice(0, 3)
+                }
+                tick={{
+                  fill: "#94A3B8",
+                  fontSize: 11,
+                }}
                 axisLine={false}
                 tickLine={false}
               />
 
               <YAxis
                 allowDecimals={false}
-                tick={{ fill: "#94A3B8", fontSize: 11 }}
+                tick={{
+                  fill: "#94A3B8",
+                  fontSize: 11,
+                }}
                 axisLine={false}
                 tickLine={false}
               />
@@ -454,10 +562,8 @@ export default function Analytics({ onNavigateToReports }) {
         )}
       </ChartPanel>
 
-      {/* STATUS AND SEVERITY */}
+      {/* Status and Severity */}
       <div className="grid grid-cols-1 gap-5 xl:grid-cols-2">
-
-        {/* STATUS DISTRIBUTION */}
         <ChartPanel
           title="Reports by Status"
           description="Distribution of reports across workflow statuses."
@@ -485,7 +591,9 @@ export default function Analytics({ onNavigateToReports }) {
                   </Pie>
 
                   <Tooltip
-                    formatter={(value) => formatNumber(value)}
+                    formatter={(value) =>
+                      formatNumber(value)
+                    }
                   />
 
                   <Legend
@@ -508,10 +616,14 @@ export default function Analytics({ onNavigateToReports }) {
                   >
                     <span
                       className="h-2.5 w-2.5 shrink-0 rounded-full"
-                      style={{ backgroundColor: item.fill }}
+                      style={{
+                        backgroundColor: item.fill,
+                      }}
                     />
 
-                    <span className="truncate">{item.name}</span>
+                    <span className="truncate">
+                      {item.name}
+                    </span>
 
                     <strong className="ml-auto text-slate-700">
                       {formatNumber(item.total)}
@@ -525,7 +637,6 @@ export default function Analytics({ onNavigateToReports }) {
           )}
         </ChartPanel>
 
-        {/* SEVERITY DISTRIBUTION */}
         <ChartPanel
           title="Reports by Severity"
           description="Distribution based on report severity."
@@ -534,7 +645,12 @@ export default function Analytics({ onNavigateToReports }) {
             <ResponsiveContainer width="100%" height={300}>
               <BarChart
                 data={severityData}
-                margin={{ top: 10, right: 15, left: -15, bottom: 5 }}
+                margin={{
+                  top: 10,
+                  right: 15,
+                  left: -15,
+                  bottom: 5,
+                }}
               >
                 <CartesianGrid
                   strokeDasharray="3 3"
@@ -544,20 +660,28 @@ export default function Analytics({ onNavigateToReports }) {
 
                 <XAxis
                   dataKey="name"
-                  tick={{ fill: "#64748B", fontSize: 12 }}
+                  tick={{
+                    fill: "#64748B",
+                    fontSize: 12,
+                  }}
                   axisLine={false}
                   tickLine={false}
                 />
 
                 <YAxis
                   allowDecimals={false}
-                  tick={{ fill: "#94A3B8", fontSize: 11 }}
+                  tick={{
+                    fill: "#94A3B8",
+                    fontSize: 11,
+                  }}
                   axisLine={false}
                   tickLine={false}
                 />
 
                 <Tooltip
-                  formatter={(value) => formatNumber(value)}
+                  formatter={(value) =>
+                    formatNumber(value)
+                  }
                 />
 
                 <Bar
@@ -580,10 +704,8 @@ export default function Analytics({ onNavigateToReports }) {
         </ChartPanel>
       </div>
 
-      {/* CATEGORY AND DEPARTMENT */}
+      {/* Category and Department */}
       <div className="grid grid-cols-1 gap-5 xl:grid-cols-2">
-
-        {/* CATEGORY ANALYSIS */}
         <ChartPanel
           title="Reports by Category"
           description="Categories ranked by number of reports."
@@ -591,12 +713,20 @@ export default function Analytics({ onNavigateToReports }) {
           {categoryData.length > 0 ? (
             <ResponsiveContainer
               width="100%"
-              height={Math.max(280, categoryData.length * 48)}
+              height={Math.max(
+                280,
+                categoryData.length * 48
+              )}
             >
               <BarChart
                 data={categoryData}
                 layout="vertical"
-                margin={{ top: 5, right: 20, left: 10, bottom: 5 }}
+                margin={{
+                  top: 5,
+                  right: 20,
+                  left: 10,
+                  bottom: 5,
+                }}
               >
                 <CartesianGrid
                   strokeDasharray="3 3"
@@ -607,7 +737,10 @@ export default function Analytics({ onNavigateToReports }) {
                 <XAxis
                   type="number"
                   allowDecimals={false}
-                  tick={{ fill: "#94A3B8", fontSize: 11 }}
+                  tick={{
+                    fill: "#94A3B8",
+                    fontSize: 11,
+                  }}
                   axisLine={false}
                   tickLine={false}
                 />
@@ -616,13 +749,18 @@ export default function Analytics({ onNavigateToReports }) {
                   type="category"
                   dataKey="name"
                   width={115}
-                  tick={{ fill: "#64748B", fontSize: 11 }}
+                  tick={{
+                    fill: "#64748B",
+                    fontSize: 11,
+                  }}
                   axisLine={false}
                   tickLine={false}
                 />
 
                 <Tooltip
-                  formatter={(value) => formatNumber(value)}
+                  formatter={(value) =>
+                    formatNumber(value)
+                  }
                 />
 
                 <Bar
@@ -639,20 +777,35 @@ export default function Analytics({ onNavigateToReports }) {
           )}
         </ChartPanel>
 
-        {/* DEPARTMENT ANALYSIS */}
         <ChartPanel
-          title="Reports by Department"
-          description="Number of reports assigned to each department."
+          title={
+            isDepartment
+              ? "Your Department Reports"
+              : "Reports by Department"
+          }
+          description={
+            isDepartment
+              ? "Reports assigned to your department only."
+              : "Number of reports assigned to each department."
+          }
         >
           {departmentData.length > 0 ? (
             <ResponsiveContainer
               width="100%"
-              height={Math.max(280, departmentData.length * 48)}
+              height={Math.max(
+                280,
+                departmentData.length * 48
+              )}
             >
               <BarChart
                 data={departmentData}
                 layout="vertical"
-                margin={{ top: 5, right: 20, left: 10, bottom: 5 }}
+                margin={{
+                  top: 5,
+                  right: 20,
+                  left: 10,
+                  bottom: 5,
+                }}
               >
                 <CartesianGrid
                   strokeDasharray="3 3"
@@ -663,7 +816,10 @@ export default function Analytics({ onNavigateToReports }) {
                 <XAxis
                   type="number"
                   allowDecimals={false}
-                  tick={{ fill: "#94A3B8", fontSize: 11 }}
+                  tick={{
+                    fill: "#94A3B8",
+                    fontSize: 11,
+                  }}
                   axisLine={false}
                   tickLine={false}
                 />
@@ -672,13 +828,18 @@ export default function Analytics({ onNavigateToReports }) {
                   type="category"
                   dataKey="name"
                   width={115}
-                  tick={{ fill: "#64748B", fontSize: 11 }}
+                  tick={{
+                    fill: "#64748B",
+                    fontSize: 11,
+                  }}
                   axisLine={false}
                   tickLine={false}
                 />
 
                 <Tooltip
-                  formatter={(value) => formatNumber(value)}
+                  formatter={(value) =>
+                    formatNumber(value)
+                  }
                 />
 
                 <Bar
@@ -696,10 +857,17 @@ export default function Analytics({ onNavigateToReports }) {
         </ChartPanel>
       </div>
 
-      {/* FOOTER */}
+      {/* Footer */}
       <div className="flex flex-col gap-1 border-t border-slate-200 pt-4 text-xs text-slate-400 sm:flex-row sm:items-center sm:justify-between">
-        <p>Pukaar Admin Analytics</p>
-        <p>Statistics retrieved from the application database.</p>
+        <p>
+          {isDepartment
+            ? "Pukaar Department Analytics"
+            : "Pukaar Admin Analytics"}
+        </p>
+
+        <p>
+          Statistics retrieved from the application database.
+        </p>
       </div>
     </div>
   );

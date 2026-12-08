@@ -2,7 +2,7 @@
 const jwt = require("jsonwebtoken");
 const { prisma } = require("../config/db");
 
-// Verify JWT and authenticate user
+// Verify JWT and authenticate user.
 const protect = async (req, res, next) => {
   try {
     const authHeader = req.headers.authorization;
@@ -34,7 +34,16 @@ const protect = async (req, res, next) => {
         phone: true,
         role: true,
         isActive: true,
+        isSuperAdmin: true,
+        departmentId: true,
         createdAt: true,
+        department: {
+          select: {
+            id: true,
+            name: true,
+            isActive: true,
+          },
+        },
       },
     });
 
@@ -45,7 +54,27 @@ const protect = async (req, res, next) => {
       });
     }
 
-    req.user = user;
+    // Super Admin privileges are valid only for ADMIN accounts.
+    const isSuperAdmin =
+      user.role === "ADMIN" && user.isSuperAdmin === true;
+
+    // Department accounts must always have an active linked department.
+    if (
+      user.role === "DEPARTMENT" &&
+      (!user.departmentId ||
+        !user.department ||
+        !user.department.isActive)
+    ) {
+      return res.status(403).json({
+        success: false,
+        message: "Your department access is currently unavailable.",
+      });
+    }
+
+    req.user = {
+      ...user,
+      isSuperAdmin,
+    };
 
     next();
   } catch (error) {
@@ -68,7 +97,7 @@ const protect = async (req, res, next) => {
   }
 };
 
-// Restrict routes to specific roles
+// Restrict routes to specific roles.
 const authorize = (...roles) => {
   return (req, res, next) => {
     if (!req.user || !roles.includes(req.user.role)) {
@@ -82,7 +111,24 @@ const authorize = (...roles) => {
   };
 };
 
+// Restrict sensitive operations to the actual Super Admin.
+const authorizeSuperAdmin = (req, res, next) => {
+  if (
+    !req.user ||
+    req.user.role !== "ADMIN" ||
+    req.user.isSuperAdmin !== true
+  ) {
+    return res.status(403).json({
+      success: false,
+      message: "Only the Super Admin can perform this action.",
+    });
+  }
+
+  next();
+};
+
 module.exports = {
   protect,
   authorize,
+  authorizeSuperAdmin,
 };
